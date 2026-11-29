@@ -132,8 +132,11 @@ pub fn create_mapping(
     create_mapping_with_flags(pt, pa, va, ps, sz, flags)
 }
 
-/// Modify page flags for all 4K PTEs for virtual address range [va, va + sz), stops at the first
-/// whole.
+/// Modify page flags for the 4K and 2M pages mapping the virtual address range [va, va + sz),
+/// stops at the first hole.
+///
+/// A 2M page is only updated when the range covers all of it, otherwise the new flags would
+/// apply to the memory around the range as well. 1G pages are still skipped.
 pub fn set_page_flags(pt: &mut OffsetPageTable, mut va: VirtAddr, mut size: i64, flag: Flags) {
     let mut page_size: u64;
 
@@ -151,6 +154,12 @@ pub fn set_page_flags(pt: &mut OffsetPageTable, mut va: VirtAddr, mut size: i64,
                 MappedFrame::Size2MiB(..) => {
                     type S = Size2MiB;
                     page_size = S::SIZE;
+                    if va.as_u64() & (ALIGN_2M - 1) == 0 && size as u64 >= S::SIZE {
+                        let page: Page<S> = Page::containing_address(va);
+                        unsafe {
+                            pt.update_flags(page, flag).unwrap().flush();
+                        }
+                    }
                 }
                 MappedFrame::Size1GiB(..) => {
                     type S = Size1GiB;
