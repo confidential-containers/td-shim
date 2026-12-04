@@ -31,13 +31,19 @@ impl Madt {
         }
     }
 
-    fn write(&mut self, data: &[u8]) {
+    fn write(&mut self, data: &[u8]) -> Option<()> {
+        if data.len() > MADT_MAX_SIZE - self.size {
+            return None;
+        }
+
         self.data[self.size..self.size + data.len()].copy_from_slice(data);
         self.size += data.len();
 
         // Update the length field in header
         self.data[4..8].copy_from_slice(&u32::to_le_bytes(self.size as u32));
-        self.update_checksum()
+        self.update_checksum();
+
+        Some(())
     }
 
     fn update_checksum(&mut self) {
@@ -85,7 +91,7 @@ pub fn create_madt(vmm_madt: &[u8], mailbox_base: u64) -> Option<Madt> {
     }
 
     let mut madt = Madt::default();
-    madt.write(&vmm_madt[..MADT_FIXED_SIZE]);
+    madt.write(&vmm_madt[..MADT_FIXED_SIZE])?;
 
     // Copy the interrupt controller structures except any MP wakeup structure
     // from VMM, the OS uses the first one it finds and it must be ours.
@@ -99,7 +105,7 @@ pub fn create_madt(vmm_madt: &[u8], mailbox_base: u64) -> Option<Madt> {
             return None;
         }
         if vmm_madt[offset] != ACPI_MADT_MPWK_STRUCT_TYPE {
-            madt.write(&vmm_madt[offset..offset + entry_len]);
+            madt.write(&vmm_madt[offset..offset + entry_len])?;
         }
         offset += entry_len;
     }
@@ -111,7 +117,7 @@ pub fn create_madt(vmm_madt: &[u8], mailbox_base: u64) -> Option<Madt> {
         reserved: 0,
         mail_box_address: mailbox_base,
     };
-    madt.write(mpwk.as_bytes());
+    madt.write(mpwk.as_bytes())?;
 
     Some(madt)
 }
@@ -134,11 +140,11 @@ pub fn create_madt_default(cpu_num: u32, mailbox_base: u64) -> Option<Madt> {
     let header = GenericSdtHeader::new(b"APIC", table_length as u32, 1);
 
     // Write generic header
-    madt.write(header.as_bytes());
+    madt.write(header.as_bytes())?;
 
     // Write APIC base and version
-    madt.write(&0xfee00000u32.to_le_bytes());
-    madt.write(&1u32.to_le_bytes());
+    madt.write(&0xfee00000u32.to_le_bytes())?;
+    madt.write(&1u32.to_le_bytes())?;
 
     for cpu in 0..cpu_num {
         let lapic = LocalApic {
@@ -148,7 +154,7 @@ pub fn create_madt_default(cpu_num: u32, mailbox_base: u64) -> Option<Madt> {
             apic_id: cpu as u8,
             flags: 1,
         };
-        madt.write(lapic.as_bytes());
+        madt.write(lapic.as_bytes())?;
     }
 
     let mpwk = MadtMpwkStruct {
@@ -158,7 +164,7 @@ pub fn create_madt_default(cpu_num: u32, mailbox_base: u64) -> Option<Madt> {
         reserved: 0,
         mail_box_address: mailbox_base,
     };
-    madt.write(mpwk.as_bytes());
+    madt.write(mpwk.as_bytes())?;
 
     assert_eq!(madt.size, table_length);
     madt.update_checksum();
@@ -222,6 +228,30 @@ mod tests {
 
         // Structure length exceeding the table
         vmm_madt[mpwk_end + 1] = 9;
+        assert!(create_madt(&vmm_madt, 0x1000).is_none());
+    }
+
+    #[test]
+    fn test_create_madt_bigger_than_max_size() {
+        // One local APIC structure more than `Madt::data` can hold
+        const NUM_APICS: usize = (MADT_MAX_SIZE - MADT_FIXED_SIZE) / size_of::<LocalApic>() + 1;
+        const LEN: usize = MADT_FIXED_SIZE + NUM_APICS * size_of::<LocalApic>();
+
+        let mut vmm_madt = [0u8; LEN];
+        vmm_madt[0..4].copy_from_slice(b"APIC");
+        vmm_madt[4..8].copy_from_slice(&(LEN as u32).to_le_bytes());
+        for idx in 0..NUM_APICS {
+            let lapic = LocalApic {
+                r#type: ACPI_1_0_PROCESSOR_LOCAL_APIC,
+                length: size_of::<LocalApic>() as u8,
+                processor_id: idx as u8,
+                apic_id: idx as u8,
+                flags: 1,
+            };
+            let offset = MADT_FIXED_SIZE + idx * size_of::<LocalApic>();
+            vmm_madt[offset..offset + size_of::<LocalApic>()].copy_from_slice(lapic.as_bytes());
+        }
+
         assert!(create_madt(&vmm_madt, 0x1000).is_none());
     }
 }
