@@ -64,6 +64,16 @@ pub fn relocate_elf_with_per_program_header(
             let data_range = ph.p_offset as usize..(ph.p_offset + ph.p_filesz) as usize;
             let loaded_range = (ph.p_vaddr) as usize..(ph.p_vaddr + ph.p_filesz) as usize;
             loaded_buffer[loaded_range].copy_from_slice(&image[data_range]);
+
+            // The bytes a PT_LOAD segment has in memory but not in the file are the
+            // zero initialized ones, and nothing clears the destination memory.
+            if ph.p_type == elf64::PT_LOAD && ph.p_memsz > ph.p_filesz {
+                let bss_end = ph.p_vaddr.checked_add(ph.p_memsz)?;
+                if bss_end > loaded_buffer.len() as u64 {
+                    return None;
+                }
+                loaded_buffer[(ph.p_vaddr + ph.p_filesz) as usize..bss_end as usize].fill(0);
+            }
         }
     }
 
@@ -146,5 +156,34 @@ mod test_elf_loader {
 
         super::relocate_elf_mem_with_per_program_header(image_bytes, loaded_buffer.as_mut_slice())
             .unwrap();
+    }
+
+    #[test]
+    fn test_relocate_zeroes_memsz_tail() {
+        let image_bytes = &include_bytes!("../../data/blobs/td-payload.elf")[..];
+
+        // The memory an image is relocated into is not cleared beforehand.
+        let mut loaded_buffer = vec![0xaau8; 0x800000];
+        let new_image_base = loaded_buffer.as_ptr() as usize;
+
+        super::relocate_elf_with_per_program_header(
+            image_bytes,
+            loaded_buffer.as_mut_slice(),
+            new_image_base,
+        )
+        .unwrap();
+
+        let elf = crate::elf64::Elf::parse(image_bytes).unwrap();
+        let mut tails = 0;
+        for ph in elf.program_headers().unwrap() {
+            if ph.p_type != crate::elf64::PT_LOAD || ph.p_memsz <= ph.p_filesz {
+                continue;
+            }
+            let start = (ph.p_vaddr + ph.p_filesz) as usize;
+            let end = (ph.p_vaddr + ph.p_memsz) as usize;
+            assert!(loaded_buffer[start..end].iter().all(|b| *b == 0));
+            tails += 1;
+        }
+        assert_eq!(tails, 1);
     }
 }

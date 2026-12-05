@@ -137,7 +137,7 @@ fn generate_image_layout(args: Args) -> Result<()> {
     // The linker checks both the file size and the ELF virtual address extent
     // against MAX_IPL_CONTENT_SIZE. Use the larger of the two.
     let ipl_file_size = file_size(&ipl_path)?;
-    let ipl_vaddr_extent = elf64_max_vaddr_filesz(&ipl_path)?;
+    let ipl_vaddr_extent = elf64_max_vaddr_extent(&ipl_path)?;
     let ipl_size = align_up(
         ipl_file_size.max(ipl_vaddr_extent) + IPL_HEADER_OVERHEAD,
         ALIGN_4K,
@@ -469,10 +469,11 @@ fn align_up(value: u64, align: u64) -> u64 {
     value.div_ceil(align) * align
 }
 
-/// Read an ELF64 binary and return the maximum (p_vaddr + p_filesz) across all
-/// PT_LOAD program headers. This represents the virtual address extent that the
-/// td-shim linker's relocation buffer must accommodate.
-fn elf64_max_vaddr_filesz(path: &Path) -> Result<u64> {
+/// Read an ELF64 binary and return the maximum (p_vaddr + max(p_filesz, p_memsz))
+/// across all PT_LOAD program headers. This represents the virtual address extent
+/// that the td-shim linker's relocation buffer must accommodate, including the
+/// zero initialized bytes the loader writes past the end of the file data.
+fn elf64_max_vaddr_extent(path: &Path) -> Result<u64> {
     use std::io::Read;
 
     let mut file =
@@ -538,8 +539,9 @@ fn elf64_max_vaddr_filesz(path: &Path) -> Result<u64> {
         if p_type == PT_LOAD {
             let p_vaddr = read_u64(ph_off + 16);
             let p_filesz = read_u64(ph_off + 32);
+            let p_memsz = read_u64(ph_off + 40);
             let extent = p_vaddr
-                .checked_add(p_filesz)
+                .checked_add(p_filesz.max(p_memsz))
                 .with_context(|| format!("overflow in ELF program header in {}", path.display()))?;
             if extent > max_extent {
                 max_extent = extent;
