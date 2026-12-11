@@ -73,6 +73,20 @@ impl<'a> Memory<'a> {
             .get_region(SliceType::PayloadPageTable)
             .expect("Unable to get page table slice")
             .base_address;
+        // Nothing has written to the page table region yet, so it still holds
+        // whatever was left in the memory it landed in, and map_to() only
+        // zeroes the page table pages it allocates itself, never the level 4
+        // one it starts from. Clear the region before it is used as a page
+        // table.
+        // Safe because the region is reserved for the page table and nothing
+        // refers to it yet.
+        unsafe {
+            layout
+                .get_mem_slice_mut(SliceType::PayloadPageTable)
+                .expect("Unable to get page table slice")
+                .fill(0);
+        }
+
         // Create an offset page table instance to manage the paging
         let pt = unsafe {
             OffsetPageTable::new(
