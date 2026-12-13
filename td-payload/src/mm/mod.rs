@@ -170,6 +170,12 @@ fn parse_guided_hob(guided_hob: &'static [u8]) -> Option<&'static [E820Entry]> {
     let table = hob_lib::get_guid_data(guided_hob)?;
     let mut entry_num = table.len() / size_of::<E820Entry>();
 
+    // The entry count comes from the length declared by the GUIDed HOB, so it has to be
+    // checked before it is used to index the table.
+    if entry_num == 0 || entry_num > E820_TABLE_SIZE {
+        return None;
+    }
+
     let last_entry = E820Entry::read_from_bytes(
         &table[(entry_num - 1) * size_of::<E820Entry>()..entry_num * size_of::<E820Entry>()],
     )
@@ -178,10 +184,9 @@ fn parse_guided_hob(guided_hob: &'static [u8]) -> Option<&'static [E820Entry]> {
     // Ignore the padding zeros in GUIDed HOB
     if last_entry == E820Entry::default() {
         entry_num -= 1;
-    }
-
-    if entry_num == 0 || entry_num > E820_TABLE_SIZE {
-        return None;
+        if entry_num == 0 {
+            return None;
+        }
     }
 
     Some(unsafe { core::slice::from_raw_parts(table.as_ptr() as *const E820Entry, entry_num) })
