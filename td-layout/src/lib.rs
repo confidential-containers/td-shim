@@ -28,6 +28,7 @@ pub mod runtime;
 pub const TD_PAYLOAD_PARTIAL_ACCEPT_MEMORY_SIZE: u32 = 0x10000000;
 
 const MAX_RUNTIME_LAYOUT_REGION: usize = 32;
+const PAGE_SIZE: usize = 0x1000;
 
 pub type LayoutConfig = (&'static str, usize, &'static str);
 
@@ -57,6 +58,11 @@ pub struct RuntimeMemoryLayout {
 
 impl RuntimeMemoryLayout {
     pub fn new(tolm: usize, config: &[LayoutConfig]) -> Option<Self> {
+        // The top of low memory is derived from a VMM supplied resource descriptor and is not
+        // required to be page aligned. Every region placed below it inherits the misalignment,
+        // so round it down before laying the regions out.
+        let tolm = tolm & !(PAGE_SIZE - 1);
+
         let total_size = config.iter().map(|item| item.1).sum();
         if config.len() > MAX_RUNTIME_LAYOUT_REGION || tolm < total_size {
             return None;
@@ -114,5 +120,35 @@ impl RuntimeMemoryLayout {
                 region.size,
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_new_with_unaligned_tolm() {
+        let layout = RuntimeMemoryLayout::new(0x7fff_f800, runtime::linux::MEMORY_LAYOUT_CONFIG)
+            .expect("failed to create the runtime memory layout");
+
+        for region in layout.regions() {
+            assert_eq!(
+                region.base_address & (PAGE_SIZE - 1),
+                0,
+                "{} is not page aligned",
+                region.name
+            );
+        }
+
+        let page_table = layout
+            .get_region(SliceType::PayloadPageTable)
+            .expect("missing the payload page table region");
+        assert_eq!(page_table.base_address, 0x7fed_f000);
+    }
+
+    #[test]
+    fn test_new_with_tolm_below_total_size() {
+        assert!(RuntimeMemoryLayout::new(0x1000, runtime::linux::MEMORY_LAYOUT_CONFIG).is_none());
     }
 }
