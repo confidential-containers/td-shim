@@ -240,7 +240,7 @@ impl<'a> Iterator for CcEvents<'a> {
         }
 
         let end_of_event = size_of::<CcEventHeader>() + event_header.event_size as usize;
-        if end_of_event < self.bytes.len() {
+        if end_of_event <= self.bytes.len() {
             let event_data = &self.bytes[size_of::<CcEventHeader>()..end_of_event];
             self.bytes = &self.bytes[end_of_event..];
             Some((event_header, event_data))
@@ -285,7 +285,7 @@ impl CcEventLogReader<'_> {
     pub fn query(&self, key: &[u8]) -> Option<CcEventHeader> {
         for (header, data) in self.cc_events {
             if data.len() < key.len() {
-                return None;
+                continue;
             }
             if &data[..key.len()] == key {
                 return Some(header);
@@ -405,6 +405,48 @@ mod tests {
                 assert_eq!(event_data, &[0u8; 4]);
             }
         }
+    }
+
+    #[test]
+    fn test_cc_events_iterator_last_event() {
+        let mut event_log = vec![0u8; 0x1000];
+
+        let used = {
+            let mut writter = CcEventLogWriter::new(&mut event_log, Box::new(extender)).unwrap();
+
+            writter
+                .create_event_log(2, 3, &[b"event1:", b"012"], &[0, 1, 2])
+                .unwrap();
+
+            writter.create_seperator().unwrap();
+
+            writter.as_slice().len()
+        };
+
+        // A log trimmed to the bytes actually written, which is what `as_slice()` hands out and
+        // what a CCEL whose LAML is the used length describes: the final event ends exactly at
+        // the end of the buffer.
+        let reader = CcEventLogReader::new(&event_log[..used]).unwrap();
+
+        assert_eq!(reader.cc_events.count(), 3);
+    }
+
+    #[test]
+    fn test_cc_event_log_reader_query_past_short_event() {
+        let mut event_log = vec![0u8; 0x1000];
+
+        let mut writter = CcEventLogWriter::new(&mut event_log, Box::new(extender)).unwrap();
+
+        // Each separator carries four bytes of event data, fewer than the key below.
+        writter.create_seperator().unwrap();
+
+        writter
+            .create_event_log(2, 3, &[b"td_payload_svn\0"], &[0, 1, 2])
+            .unwrap();
+
+        let reader = CcEventLogReader::new(&event_log).unwrap();
+
+        assert!(reader.query(b"td_payload_svn\0").is_some());
     }
 
     #[test]
