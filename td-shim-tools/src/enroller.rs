@@ -55,7 +55,7 @@ fn update_checksum(data: &mut [u8]) {
         }
     }
 
-    data[FFS_HEADER_HEADER_CHECKSUM_OFFSET] = u8::MAX - sum + 1;
+    data[FFS_HEADER_HEADER_CHECKSUM_OFFSET] = 0u8.wrapping_sub(sum);
 }
 // Used to construct a firmware file with a ffs header
 // and FV_FILETYPE_RAW type
@@ -407,6 +407,14 @@ mod test {
         num |= (data[2] as u32) << 16;
 
         num
+    }
+
+    #[test]
+    fn test_update_checksum_zero_sum() {
+        let mut data = [0u8; size_of::<FvFfsFileHeader>()];
+
+        update_checksum(&mut data);
+        assert_eq!(data[FFS_HEADER_HEADER_CHECKSUM_OFFSET], 0);
     }
 
     #[test]
