@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 
 use core::cmp::min;
-use log::{info, trace};
+use log::info;
 use x86_64::{
     structures::paging::{mapper::MapToError, PageTableFlags as Flags},
     structures::paging::{
@@ -45,12 +45,6 @@ where
 {
     let page: Page<S> = Page::containing_address(va);
     let frame: PhysFrame<S> = PhysFrame::containing_address(pa);
-    trace!(
-        "Mapping {:016x} to {:016x} with granularity: {:x}\n",
-        pa.as_u64(),
-        va.as_u64(),
-        S::SIZE,
-    );
     unsafe {
         match pt.map_to(page, frame, flags, allocator) {
             Ok(mapper) => mapper.flush(),
