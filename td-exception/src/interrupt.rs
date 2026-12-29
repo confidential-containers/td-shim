@@ -152,7 +152,7 @@ pub fn register_interrupt_callback(
     index: usize,
     callback: InterruptCallback,
 ) -> Result<(), ExceptionError> {
-    if index > IDT_ENTRY_COUNT {
+    if index >= IDT_ENTRY_COUNT {
         return Err(ExceptionError::InvalidParameter);
     }
     CALLBACK_TABLE.lock().table[index] = callback;
@@ -556,5 +556,28 @@ fn deadloop() {
     loop {
         x86_64::instructions::interrupts::enable();
         x86_64::instructions::hlt();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn callback(_stack: &mut InterruptStack) {}
+
+    #[test]
+    fn test_register_interrupt_callback_index() {
+        // `IDT_ENTRY_COUNT` is one past the last slot of `InterruptCallbackTable::table`.
+        assert!(
+            register_interrupt_callback(IDT_ENTRY_COUNT, InterruptCallback::new(callback)).is_err()
+        );
+        assert!(
+            register_interrupt_callback(IDT_ENTRY_COUNT + 1, InterruptCallback::new(callback))
+                .is_err()
+        );
+        assert!(
+            register_interrupt_callback(IDT_ENTRY_COUNT - 1, InterruptCallback::new(callback))
+                .is_ok()
+        );
     }
 }
