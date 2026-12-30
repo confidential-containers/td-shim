@@ -7,7 +7,7 @@ use cc_measurement::{
     log::{CcEventLogError, CcEventLogWriter},
     UefiPlatformFirmwareBlob2, EV_EFI_PLATFORM_FIRMWARE_BLOB2, EV_PLATFORM_CONFIG_FLAGS,
 };
-use core::{mem::size_of, ptr::slice_from_raw_parts};
+use zerocopy::{Immutable, IntoBytes};
 
 pub const CCEL_CC_TYPE_TDX: u8 = 2;
 
@@ -22,7 +22,7 @@ pub const PLATFORM_FIRMWARE_BLOB2_PAYLOAD: &[u8] = b"td_payload\0";
 ///
 /// Defined in td-shim spec 'Table 3.5-4 TD_SHIM_PLATFORM_CONFIG_INFO'
 #[repr(C)]
-#[derive(Debug, Default)]
+#[derive(Debug, Default, IntoBytes, Immutable)]
 pub struct TdShimPlatformConfigInfoHeader {
     pub descriptor: [u8; 16],
     pub info_length: u32,
@@ -44,7 +44,7 @@ impl TdShimPlatformConfigInfoHeader {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 

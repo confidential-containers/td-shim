@@ -3,7 +3,6 @@
 //
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 use core::mem::size_of;
-use core::ptr::slice_from_raw_parts;
 
 use r_efi::efi::Guid;
 use scroll::{Pread, Pwrite};
@@ -11,6 +10,7 @@ use td_layout::build_time::TD_SHIM_RESET_VECTOR_SIZE;
 use td_shim_interface::td_uefi_pi::pi::fv::{
     CommonSectionHeader, FfsFileHeader, FV_FILETYPE_RAW, SECTION_RAW,
 };
+use zerocopy::{Immutable, IntoBytes};
 
 use crate::write_u24;
 
@@ -19,7 +19,7 @@ use crate::write_u24;
 /// The `ResetVectorHeader` is stored at the end of the IPL region, so the total size of the
 /// reset vector file is `TD_SHIM_RESET_VECTOR_SIZE + size_of::<ResetVectorHeader>()`.
 #[repr(C, align(4))]
-#[derive(Debug, Default, Pwrite)]
+#[derive(Debug, Default, Pwrite, IntoBytes, Immutable)]
 pub struct ResetVectorHeader {
     pub ffs_header: FfsFileHeader,
     pub section_header_pad: CommonSectionHeader,
@@ -65,12 +65,12 @@ impl ResetVectorHeader {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
 #[repr(C, align(4))]
-#[derive(Debug, Pread, Pwrite)]
+#[derive(Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct ResetVectorParams {
     pub entry_point: u32, // rust entry point
     pub img_base: u32,    // rust ipl bin base
@@ -79,7 +79,7 @@ pub struct ResetVectorParams {
 
 impl ResetVectorParams {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 

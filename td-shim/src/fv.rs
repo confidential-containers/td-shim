@@ -3,21 +3,19 @@
 //
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 
-use core::mem::size_of;
-use core::ptr::slice_from_raw_parts;
-
 use r_efi::efi::Guid;
 use scroll::{Pread, Pwrite};
 use td_shim_interface::td_uefi_pi::pi::fv::{
     Checksum, CommonSectionHeader, FfsFileHeader, FirmwareVolumeExtHeader, FirmwareVolumeHeader,
     FvBlockMap, FIRMWARE_FILE_SYSTEM2_GUID, FVH_SIGNATURE, FV_FILETYPE_FFS_PAD,
 };
+use zerocopy::{Immutable, IntoBytes};
 
 use crate::write_u24;
 
 /// Firmware volume header.
 #[repr(C, align(4))]
-#[derive(Copy, Clone, Debug, Pwrite)]
+#[derive(Copy, Clone, Debug, Pwrite, IntoBytes, Immutable)]
 pub struct FvHeader {
     pub fv_header: FirmwareVolumeHeader,
     pub fv_block_map: [FvBlockMap; 2],
@@ -28,7 +26,7 @@ pub struct FvHeader {
 
 impl FvHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -83,14 +81,14 @@ impl Default for FvHeader {
 
 /// Firmware volume file header.
 #[repr(C, align(4))]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct FvFfsFileHeader {
     pub ffs_header: FfsFileHeader,
 }
 
 impl FvFfsFileHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 

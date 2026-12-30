@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 
 use core::fmt;
-use core::mem::{size_of, zeroed, MaybeUninit};
-use core::ptr::{slice_from_raw_parts, slice_from_raw_parts_mut};
+use core::mem::size_of;
 use scroll::{Pread, Pwrite};
+use zerocopy::{FromBytes, FromZeros, Immutable, IntoBytes};
 
 use crate::{
     td_call, TdCallError, TdcallArgs, TDCALL_STATUS_SUCCESS, TDCALL_TDREPORT, TDCALL_VERIFYREPORT,
@@ -15,7 +15,7 @@ pub const TD_REPORT_SIZE: usize = 0x400;
 pub const TD_REPORT_ADDITIONAL_DATA_SIZE: usize = 64;
 
 #[repr(C)]
-#[derive(Debug, Pread, Pwrite, Clone, Copy)]
+#[derive(Debug, Pread, Pwrite, Clone, Copy, FromBytes, IntoBytes, Immutable)]
 pub struct ReportType {
     /// Trusted Execution Environment (TEE) type
     /// 0x81 - TDX
@@ -28,7 +28,7 @@ pub struct ReportType {
 }
 
 #[repr(C)]
-#[derive(Debug, Pread, Pwrite, Clone, Copy)]
+#[derive(Debug, Pread, Pwrite, Clone, Copy, FromBytes, IntoBytes, Immutable)]
 pub struct ReportMac {
     /// Type header structure
     pub report_type: ReportType,
@@ -48,7 +48,7 @@ pub struct ReportMac {
 
 impl ReportMac {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -74,7 +74,7 @@ impl fmt::Display for ReportMac {
 }
 
 #[repr(C)]
-#[derive(Debug, Pread, Pwrite, Clone, Copy)]
+#[derive(Debug, Pread, Pwrite, Clone, Copy, FromBytes, IntoBytes, Immutable)]
 pub struct TeeTcbInfo {
     pub valid: [u8; 8],
     pub tee_tcb_svn: [u8; 16],
@@ -106,9 +106,7 @@ impl fmt::Display for TeeTcbInfo {
 
 impl TeeTcbInfo {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            core::slice::from_raw_parts(self as *const TeeTcbInfo as *const u8, size_of::<Self>())
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -116,7 +114,7 @@ impl TeeTcbInfo {
 /// Contains the measurements and initial configuration of the TD that
 /// The output of the TDG.MR.REPORT function
 #[repr(C)]
-#[derive(Debug, Pread, Pwrite, Clone, Copy)]
+#[derive(Debug, Pread, Pwrite, Clone, Copy, FromBytes, IntoBytes, Immutable)]
 pub struct TdInfo {
     /// TD's attributes
     pub attributes: [u8; 8],
@@ -145,9 +143,7 @@ pub struct TdInfo {
 
 impl TdInfo {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            core::slice::from_raw_parts(self as *const TdInfo as *const u8, size_of::<Self>())
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -182,7 +178,7 @@ impl fmt::Display for TdInfo {
 ///
 /// Detailed information can be found in TDX Module Spec section 'TDREPORT_STRUCT'
 #[repr(C, packed)]
-#[derive(Debug, Pread, Pwrite)]
+#[derive(Debug, Pread, Pwrite, FromBytes, IntoBytes, Immutable)]
 pub struct TdxReport {
     pub report_mac: ReportMac,
     pub tee_tcb_info: TeeTcbInfo,
@@ -203,34 +199,22 @@ impl fmt::Display for TdxReport {
 
 impl TdxReport {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 
     pub fn as_bytes_mut(&mut self) -> &mut [u8] {
-        unsafe { &mut *slice_from_raw_parts_mut(self as *mut Self as *mut u8, size_of::<Self>()) }
+        IntoBytes::as_mut_bytes(self)
     }
 
     pub fn read_from_bytes(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() < size_of::<TdxReport>() {
-            return None;
-        }
-
-        let mut uinit: MaybeUninit<TdxReport> = MaybeUninit::uninit();
-        // Safety: MaybeUninit<TdxReport> has same layout with TdxReport
-        Some(unsafe {
-            core::ptr::copy_nonoverlapping(
-                bytes.as_ptr(),
-                uinit.as_mut_ptr() as *mut u8,
-                size_of::<TdxReport>(),
-            );
-            uinit.assume_init()
-        })
+        let (report, _) = Self::read_from_prefix(bytes).ok()?;
+        Some(report)
     }
 }
 
 impl Default for TdxReport {
     fn default() -> Self {
-        unsafe { zeroed() }
+        Self::new_zeroed()
     }
 }
 

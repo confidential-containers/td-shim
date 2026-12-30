@@ -1140,6 +1140,7 @@ dependencies = [
  "memoffset",
  "scroll",
  "td-shim-interface",
+ "zerocopy 0.8.27",
 ]
 
 [[package]]
@@ -1298,6 +1299,7 @@ dependencies = [
  "scroll",
  "spin",
  "x86_64",
+ "zerocopy 0.8.27",
 ]
 
 [[package]]

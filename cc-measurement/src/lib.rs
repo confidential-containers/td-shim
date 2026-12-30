@@ -10,7 +10,6 @@ pub mod log;
 extern crate alloc;
 
 use alloc::{vec, vec::Vec};
-use core::mem::size_of;
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
 pub const SHA384_DIGEST_SIZE: usize = 48;
@@ -56,7 +55,7 @@ impl TcgEfiSpecIdevent {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { core::slice::from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -221,6 +220,7 @@ impl core::fmt::Display for TcgPcrEventHeader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::mem::size_of;
 
     #[test]
     fn test_struct_size() {

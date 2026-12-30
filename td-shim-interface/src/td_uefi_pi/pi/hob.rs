@@ -16,6 +16,7 @@ use core::mem::size_of;
 use core::ptr::slice_from_raw_parts;
 use r_efi::efi::{Guid, PhysicalAddress};
 use scroll::{Pread, Pwrite};
+use zerocopy::{Immutable, IntoBytes};
 
 use super::boot_mode::BootMode;
 
@@ -34,7 +35,7 @@ pub const HOB_LIST_GUID: Guid = Guid::from_fields(
 /// Describes the format and size of the data inside the HOB. All HOBs must contain this generic
 /// HOB header.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct Header {
     pub r#type: u16,
     pub length: u16,
@@ -49,7 +50,7 @@ impl Header {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -72,7 +73,7 @@ pub const HOB_TYPE_END_OF_HOB_LIST: u16 = 0xffff;
 /// Contains general state information used by the HOB producer phase. This HOB must be the first
 /// one in the HOB list.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct HandoffInfoTable {
     pub header: Header,
     pub version: u32,
@@ -112,7 +113,7 @@ impl HandoffInfoTable {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -121,7 +122,7 @@ impl HandoffInfoTable {
 /// Describes all memory ranges used during the HOB producer phase that exist outside the HOB list.
 /// This HOB type describes how memory is used, not the physical attributes of memory.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct MemoryAllocationHeader {
     pub name: [u8; 16], // Guid
     pub memory_base_address: PhysicalAddress,
@@ -132,7 +133,7 @@ pub struct MemoryAllocationHeader {
 
 impl MemoryAllocationHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -140,7 +141,7 @@ impl MemoryAllocationHeader {
 ///
 ///
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct MemoryAllocation {
     pub header: Header,
     pub alloc_descriptor: MemoryAllocationHeader,
@@ -157,7 +158,7 @@ impl MemoryAllocation {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -168,7 +169,7 @@ impl MemoryAllocation {
 /// does not describe how memory is used but instead describes the attributes of the physical
 /// memory present.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct ResourceDescription {
     pub header: Header,
     pub owner: [u8; 16], // Guid
@@ -190,7 +191,7 @@ impl ResourceDescription {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -255,7 +256,7 @@ pub const RESOURCE_ATTRIBUTE_ALL: u32 = 0x07ffffff;
 ///
 /// Details the location of firmware volumes that contain firmware files.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct FirmwareVolume {
     pub header: Header,
     pub base_address: PhysicalAddress,
@@ -272,7 +273,7 @@ impl FirmwareVolume {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -281,7 +282,7 @@ impl FirmwareVolume {
 /// Details the location of a firmware volume which was extracted from a file within another
 /// firmware volume.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct FirmwareVolume2 {
     pub header: Header,
     pub base_address: PhysicalAddress,
@@ -292,7 +293,7 @@ pub struct FirmwareVolume2 {
 
 impl FirmwareVolume2 {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -323,7 +324,7 @@ impl FirmwareVolume3 {
 ///
 /// Describes processor information, such as address space and I/O space capabilities.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct Cpu {
     pub header: Header,
     pub size_of_memory_space: u8,
@@ -341,7 +342,7 @@ impl Cpu {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -352,7 +353,7 @@ impl Cpu {
 /// in the HOB producer phase can generate a GUID and name their own HOB entries using this
 /// module specific value.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct GuidExtension {
     pub header: Header,
     pub name: [u8; 16], // Guid
@@ -360,7 +361,7 @@ pub struct GuidExtension {
 
 impl GuidExtension {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
