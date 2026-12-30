@@ -6,8 +6,9 @@ extern crate alloc;
 
 use crate::td_uefi_pi::pi::guid::Guid;
 use alloc::string::String;
-use core::{ptr::slice_from_raw_parts, str::FromStr};
+use core::str::FromStr;
 use scroll::{Pread, Pwrite};
+use zerocopy::{Immutable, IntoBytes};
 
 /// TDX Metadata GUID defined in td-shim specification
 pub const TDX_METADATA_GUID_STR: &str = "E9EAF9F3-168E-44D5-A8EB-7F4D8738F6AE";
@@ -69,7 +70,7 @@ pub const TDX_METADATA_ATTRIBUTES_EXTENDMR: u32 = 0x00000001;
 pub const TDX_METADATA_ATTRIBUTES_PAGE_AUG: u32 = 0x00000002;
 
 #[repr(C)]
-#[derive(Debug, Pread, Pwrite)]
+#[derive(Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct TdxMetadataDescriptor {
     pub signature: u32,
     pub length: u32,
@@ -117,17 +118,12 @@ impl TdxMetadataDescriptor {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            core::slice::from_raw_parts(
-                self as *const TdxMetadataDescriptor as *const u8,
-                core::mem::size_of::<Self>(),
-            )
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, Pwrite, Pread)]
+#[derive(Clone, Copy, Debug, Default, Pwrite, Pread, IntoBytes, Immutable)]
 pub struct TdxMetadataSection {
     pub data_offset: u32,
     pub raw_data_size: u32,
@@ -149,12 +145,7 @@ impl TdxMetadataSection {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            core::slice::from_raw_parts(
-                self as *const TdxMetadataSection as *const u8,
-                core::mem::size_of::<Self>(),
-            )
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -486,19 +477,14 @@ pub fn validate_sections(sections: &[TdxMetadataSection]) -> Result<(), TdxMetad
 }
 
 #[repr(C)]
-#[derive(Default, Pwrite, Pread)]
+#[derive(Default, Pwrite, Pread, IntoBytes, Immutable)]
 pub struct TdxMetadataPtr {
     pub ptr: u32,
 }
 
 impl TdxMetadataPtr {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            &*slice_from_raw_parts(
-                self as *const TdxMetadataPtr as *const u8,
-                core::mem::size_of::<Self>(),
-            )
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 

@@ -16,11 +16,12 @@ use td_shim_interface::metadata::{
     TDX_METADATA_SIGNATURE, TDX_METADATA_VERSION,
 };
 use td_shim_interface::td_uefi_pi::pi::guid::Guid;
+use zerocopy::{Immutable, IntoBytes};
 
 use crate::linker::PayloadType;
 
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Deserialize)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Deserialize, IntoBytes, Immutable)]
 pub struct TdxMetadataSection {
     #[serde(rename = "DataOffset", deserialize_with = "u32_deserialize")]
     pub data_offset: u32,
@@ -38,12 +39,7 @@ pub struct TdxMetadataSection {
 
 impl TdxMetadataSection {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            core::slice::from_raw_parts(
-                self as *const TdxMetadataSection as *const u8,
-                core::mem::size_of::<Self>(),
-            )
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 

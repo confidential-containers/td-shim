@@ -31,6 +31,7 @@
 use core::mem::size_of;
 use core::ptr::slice_from_raw_parts;
 use scroll::{Pread, Pwrite};
+use zerocopy::{Immutable, IntoBytes};
 
 pub type FvbAttributes2 = u32;
 pub const FVH_REVISION: u8 = 2;
@@ -67,7 +68,7 @@ pub const FVH_SIGNATURE: u32 = 0x4856465F; // '_','F','V','H'
 /// layout of the firmware volume. This header includes a description of the capabilities, state,
 /// and block map of the device.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct FirmwareVolumeHeader {
     pub zero_vector: [u8; 16],
     pub file_system_guid: [u8; 16], // Guid
@@ -83,7 +84,7 @@ pub struct FirmwareVolumeHeader {
 
 impl FirmwareVolumeHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 
     // Calculate and update the checksum of the FirmwareVolumeHeader
@@ -107,7 +108,7 @@ impl FirmwareVolumeHeader {
 /// the blocks—i.e., LBA 0 is the first block, LBA 1 is the second block, and LBA n is the (n-1)
 /// device. The header is always located at the beginning of LBA 0.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct FvBlockMap {
     pub num_blocks: u32,
     pub length: u32,
@@ -115,7 +116,7 @@ pub struct FvBlockMap {
 
 impl FvBlockMap {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -126,7 +127,7 @@ impl FvBlockMap {
 /// defines the type and size of the extension entry. The extended header is always 32-bit aligned
 /// relative to the start of the FIRMWARE VOLUME.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct FirmwareVolumeExtHeader {
     pub fv_name: [u8; 16], // Guid
     pub ext_header_size: u32,
@@ -134,7 +135,7 @@ pub struct FirmwareVolumeExtHeader {
 
 impl FirmwareVolumeExtHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -221,7 +222,7 @@ pub type FfsFileAttributes = u8;
 pub type FfsFileState = u8;
 
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct Checksum {
     pub header: u8,
     pub file: u8,
@@ -237,7 +238,7 @@ pub struct Checksum {
 /// Type field in the header, either EFI_FFS_FILE_HEADER or EFI_FFS_FILE_HEADER2.
 /// If the file length is bigger than 16MB, EFI_FFS_FILE_HEADER2 must be used.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct FfsFileHeader {
     pub name: [u8; 16], // Guid,
     pub integrity_check: Checksum,
@@ -249,7 +250,7 @@ pub struct FfsFileHeader {
 
 impl FfsFileHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 
     // Calculate and update the checksum of the FfsFileHeader
@@ -280,7 +281,7 @@ impl FfsFileHeader {
 /// Type field in the header, either EFI_FFS_FILE_HEADER or EFI_FFS_FILE_HEADER2.
 /// If the file length is bigger than 16MB, EFI_FFS_FILE_HEADER2 must be used.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct FfsFileHeader2 {
     pub name: [u8; 16], // Guid,
     pub integrity_check: Checksum,
@@ -305,7 +306,7 @@ impl FfsFileHeader2 {
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 
     // Validate the checksum of the FfsFileHeader
@@ -345,7 +346,7 @@ pub const SECTION_MM_DEPEX: u8 = 0x1C;
 
 /// Section Header for files smaller than 16Mb, define in [UEFI-PI Spec] section 2.2.4
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct CommonSectionHeader {
     pub size: [u8; 3],
     pub r#type: SectionType,
@@ -353,13 +354,13 @@ pub struct CommonSectionHeader {
 
 impl CommonSectionHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
 /// Section Header 2 for files larger than 16Mb, define in [UEFI-PI Spec] section 2.2.4
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite, Default)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, Default, IntoBytes, Immutable)]
 pub struct CommonSectionHeader2 {
     pub size: [u8; 3],
     pub r#type: SectionType,
@@ -368,7 +369,7 @@ pub struct CommonSectionHeader2 {
 
 impl CommonSectionHeader2 {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 

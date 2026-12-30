@@ -9,7 +9,6 @@
 //! for details.
 
 use core::mem::size_of;
-use core::ptr::slice_from_raw_parts;
 
 use der::{asn1::UintRef, Encode, Sequence};
 use r_efi::efi::Guid;
@@ -19,6 +18,7 @@ use ring::{
 };
 use scroll::{Pread, Pwrite};
 use td_shim_interface::td_uefi_pi::{fv, pi};
+use zerocopy::{Immutable, IntoBytes};
 
 /// GUID for secure boot trust anchor in the Configuration Firmware Volume (CFV).
 pub const CFV_FFS_HEADER_TRUST_ANCHOR_GUID: Guid = Guid::from_fields(
@@ -48,7 +48,7 @@ const ECDSA_3072_PUBLIC_KEY_SIZE: usize = 97;
 const FORMATED_PUBKEY_MAX_SIZE: usize = RSA_3072_MAX_DER_PUBLIC_KEY_SIZE;
 
 #[repr(C, align(4))]
-#[derive(Debug, Default, Pread, Pwrite)]
+#[derive(Debug, Default, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct CfvPubKeyFileHeader {
     pub type_guid: [u8; 16],
     pub struct_version: u32,
@@ -60,7 +60,7 @@ pub struct CfvPubKeyFileHeader {
 
 impl CfvPubKeyFileHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -83,7 +83,7 @@ pub const PAYLOAD_SIGN_RSA_PUBLIC_KEY_MOD_SIZE: usize = 384;
 ///
 /// Please refer to doc/secure_boot.md for definition.
 #[repr(C, align(4))]
-#[derive(Debug, Pread, Pwrite)]
+#[derive(Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct PayloadSignHeader {
     pub type_guid: [u8; 16],
     pub struct_version: u32,
@@ -96,12 +96,7 @@ pub struct PayloadSignHeader {
 
 impl PayloadSignHeader {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            &*core::ptr::slice_from_raw_parts(
-                self as *const Self as *const u8,
-                core::mem::size_of::<Self>(),
-            )
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 

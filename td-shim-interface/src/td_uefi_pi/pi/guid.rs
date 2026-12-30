@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 
-use core::{convert::TryInto, mem::size_of, ptr::slice_from_raw_parts, str::FromStr};
+use core::{convert::TryInto, str::FromStr};
 
 use scroll::{Pread, Pwrite};
+use zerocopy::{transmute_ref, Immutable, IntoBytes};
 
 // use alloc::borrow::ToOwned;
 
@@ -14,7 +15,7 @@ const GUID_SPLITTER: u8 = b'-';
 // A GUID is a 128-bit integer (16 bytes) that can be
 // used as a unique identifier.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pwrite, Pread)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pwrite, Pread, IntoBytes, Immutable)]
 pub struct Guid {
     f0: u32,
     f1: u16,
@@ -34,12 +35,7 @@ impl Guid {
     }
 
     pub fn as_bytes(&self) -> &[u8; 16] {
-        // Safe since the size of Guid is 16
-        unsafe {
-            (&*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()))
-                .try_into()
-                .unwrap()
-        }
+        transmute_ref!(self)
     }
 
     pub fn from_bytes(buffer: &[u8; 16]) -> Guid {

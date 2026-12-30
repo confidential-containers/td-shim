@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 
-use core::ptr::slice_from_raw_parts;
 use scroll::{Pread, Pwrite};
+use zerocopy::{Immutable, IntoBytes};
 
 /// Size of the OS section at the start of the ACPI MP wakeup mailbox. The rest
 /// of the 4 KiB mailbox is reserved for firmware.
@@ -19,7 +19,7 @@ pub fn reset_mailbox_os_section(os_section: &mut [u8; MAILBOX_OS_SECTION_SIZE]) 
 }
 
 #[repr(C)]
-#[derive(Pwrite, Pread)]
+#[derive(Pwrite, Pread, IntoBytes, Immutable)]
 pub struct TdxMpWakeupMailbox {
     pub command: u16,
     pub rsvd: u16,
@@ -40,12 +40,7 @@ impl Default for TdxMpWakeupMailbox {
 
 impl TdxMpWakeupMailbox {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe {
-            &*slice_from_raw_parts(
-                self as *const TdxMpWakeupMailbox as *const u8,
-                core::mem::size_of::<Self>(),
-            )
-        }
+        IntoBytes::as_bytes(self)
     }
 }
 
