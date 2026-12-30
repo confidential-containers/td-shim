@@ -275,8 +275,12 @@ impl<'a> PayloadVerifier<'a> {
         .ok_or(VerifyErr::InvalidPublicKey)?;
 
         let mut readlen = 0;
-        let header = file.gread::<CfvPubKeyFileHeader>(&mut readlen).unwrap();
+        let header = file
+            .gread::<CfvPubKeyFileHeader>(&mut readlen)
+            .map_err(|_e| VerifyErr::InvalidPublicKey)?;
         if &header.type_guid != CFV_FILE_HEADER_PUBKEY_GUID.as_bytes()
+            || header.struct_version != PUBKEY_FILE_STRUCT_VERSION_V1
+            || header.hash_algorithm != PUBKEY_HASH_ALGORITHM_SHA384
             || header.length as usize > file.len()
             || readlen > header.length as usize
         {
@@ -303,6 +307,68 @@ impl<'a> PayloadVerifier<'a> {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    // Field offsets inside the `FfsFileHeader` that precedes a file in a
+    // firmware volume, and the value `ffs_header_validate_checksum` expects the
+    // bytes of that header to add up to.
+    const FFS_INTEGRITY_CHECK_OFFSET: usize = 16;
+    const FFS_SIZE_OFFSET: usize = 20;
+    const FFS_HEADER_SIZE: usize = 24;
+    const FFS_HEADER_CHECKSUM: u8 = 0xb1;
+
+    // Field offsets inside `CfvPubKeyFileHeader`.
+    const PUBKEY_STRUCT_VERSION_OFFSET: usize = 16;
+    const PUBKEY_HASH_ALGORITHM_OFFSET: usize = 24;
+
+    fn find_guid(data: &[u8], guid: &[u8]) -> usize {
+        data.windows(guid.len())
+            .position(|window| window == guid)
+            .expect("GUID is not present in the CFV")
+    }
+
+    #[test]
+    fn test_verify_public_key_checks_trust_anchor_header() {
+        let cfv = include_bytes!("../fuzz/seeds/secure_boot_cfv/cfv");
+        let payload = include_bytes!("../fuzz/seeds/secure_boot_payload/td-payload-signed");
+        let pubkey = find_guid(cfv, CFV_FILE_HEADER_PUBKEY_GUID.as_bytes());
+
+        // A structure version that this td-shim does not know is rejected.
+        let mut tampered = cfv.to_vec();
+        let off = pubkey + PUBKEY_STRUCT_VERSION_OFFSET;
+        tampered[off..off + 4].copy_from_slice(&(PUBKEY_FILE_STRUCT_VERSION_V1 + 1).to_le_bytes());
+        let verifier = PayloadVerifier::new(payload, &tampered).unwrap();
+        assert!(verifier.verify().is_err());
+
+        // So is a hash algorithm other than the SHA384 the digest is taken with.
+        let mut tampered = cfv.to_vec();
+        let off = pubkey + PUBKEY_HASH_ALGORITHM_OFFSET;
+        tampered[off..off + 8].copy_from_slice(&(PUBKEY_HASH_ALGORITHM_SHA384 + 1).to_le_bytes());
+        let verifier = PayloadVerifier::new(payload, &tampered).unwrap();
+        assert!(verifier.verify().is_err());
+    }
+
+    #[test]
+    fn test_verify_public_key_short_trust_anchor() {
+        let cfv = include_bytes!("../fuzz/seeds/secure_boot_cfv/cfv");
+        let payload = include_bytes!("../fuzz/seeds/secure_boot_payload/td-payload-signed");
+        let ffs = find_guid(cfv, CFV_FFS_HEADER_TRUST_ANCHOR_GUID.as_bytes());
+
+        // Shrink the trust anchor file until it is too short to hold a whole
+        // CfvPubKeyFileHeader, and fix the FFS header checksum so that the file
+        // is still found in the firmware volume.
+        let mut tampered = cfv.to_vec();
+        let size = (FFS_HEADER_SIZE + 8) as u32;
+        tampered[ffs + FFS_SIZE_OFFSET..ffs + FFS_SIZE_OFFSET + 3]
+            .copy_from_slice(&size.to_le_bytes()[..3]);
+        let sum = tampered[ffs..ffs + FFS_HEADER_SIZE]
+            .iter()
+            .fold(0u8, |sum, byte| sum.wrapping_add(*byte));
+        tampered[ffs + FFS_INTEGRITY_CHECK_OFFSET] = tampered[ffs + FFS_INTEGRITY_CHECK_OFFSET]
+            .wrapping_add(FFS_HEADER_CHECKSUM.wrapping_sub(sum));
+
+        let verifier = PayloadVerifier::new(payload, &tampered).unwrap();
+        assert!(verifier.verify().is_err());
+    }
 
     #[test]
     fn test_payload_verifier_new() {
