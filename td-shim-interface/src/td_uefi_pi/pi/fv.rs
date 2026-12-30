@@ -28,8 +28,6 @@
 //! multiple sections.
 //!
 //! Firmware file sections are separate discrete “parts” within certain file types.
-use core::mem::size_of;
-use core::ptr::slice_from_raw_parts;
 use scroll::{Pread, Pwrite};
 use zerocopy::{Immutable, IntoBytes};
 
@@ -144,15 +142,15 @@ impl FirmwareVolumeExtHeader {
 /// After the extension header, there is an array of variable-length extension header entries,
 /// each prefixed with the EFI_FIRMWARE_VOLUME_EXT_ENTRY structure.
 #[repr(C)]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, IntoBytes, Immutable)]
 pub struct FirmwareVolumeExtEntry {
     pub ext_entry_size: u16,
-    pub ext_entry_type: u32,
+    pub ext_entry_type: u16,
 }
 
 impl FirmwareVolumeExtEntry {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -376,6 +374,12 @@ impl CommonSectionHeader2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::mem::size_of;
+
+    #[test]
+    fn test_ext_entry_size() {
+        assert_eq!(size_of::<FirmwareVolumeExtEntry>(), 4);
+    }
 
     #[test]
     fn test_fvh_checksum() {
