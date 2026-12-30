@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use core::mem::size_of;
-use core::ptr::slice_from_raw_parts;
 use r_efi::efi::{Guid, PhysicalAddress};
 use scroll::{Pread, Pwrite};
 use zerocopy::{Immutable, IntoBytes};
@@ -302,20 +300,21 @@ impl FirmwareVolume2 {
 /// Details the location of a firmware volume including authentication information, for both
 /// standalone and extracted firmware volumes.
 #[repr(C)]
-#[derive(Copy, Clone, Debug, Pread, Pwrite)]
+#[derive(Copy, Clone, Debug, Pread, Pwrite, IntoBytes, Immutable)]
 pub struct FirmwareVolume3 {
     pub header: Header,
     pub base_address: PhysicalAddress,
     pub length: u64,
     pub authentication_status: u32,
     pub extracted_fv: u8,    // Boolean
+    pub reserved: [u8; 3],   // EFI_GUID is 4-byte aligned
     pub fv_name: [u8; 16],   // Guid
     pub file_name: [u8; 16], // Guid
 }
 
 impl FirmwareVolume3 {
     pub fn as_bytes(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+        IntoBytes::as_bytes(self)
     }
 }
 
@@ -367,7 +366,7 @@ impl GuidExtension {
 
 #[cfg(test)]
 mod tests {
-    use core::mem::size_of;
+    use core::mem::{offset_of, size_of};
 
     use super::*;
 
@@ -380,6 +379,8 @@ mod tests {
         assert_eq!(size_of::<FirmwareVolume>(), 24);
         assert_eq!(size_of::<FirmwareVolume2>(), 56);
         assert_eq!(size_of::<FirmwareVolume3>(), 64);
+        assert_eq!(offset_of!(FirmwareVolume3, fv_name), 32);
+        assert_eq!(offset_of!(FirmwareVolume3, file_name), 48);
         assert_eq!(size_of::<Cpu>(), 16);
         assert_eq!(size_of::<GuidExtension>(), 24);
     }
